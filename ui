@@ -1,0 +1,750 @@
+--[[
+    ██╗  ██╗ ██████╗ ███╗   ██╗ ██████╗ ██████╗
+    ██║  ██║██╔═══██╗████╗  ██║██╔═══██╗██╔══██╗
+    ███████║██║   ██║██╔██╗ ██║██║   ██║██████╔╝
+    ██╔══██║██║   ██║██║╚██╗██║██║   ██║██╔══██╗
+    ██║  ██║╚██████╔╝██║ ╚████║╚██████╔╝██║  ██║
+    ╚═╝  ╚═╝ ╚═════╝ ╚═╝  ╚═══╝ ╚═════╝ ╚═╝  ╚═╝
+    v3.0 kd — UI Library
+    Paste into your executor and run as a LocalScript.
+--]]
+
+local H = {}
+H.__index = H
+
+-- ─────────────────────────────────────────────
+--  Services
+-- ─────────────────────────────────────────────
+local Players        = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local TweenService   = game:GetService("TweenService")
+local RunService     = game:GetService("RunService")
+local LocalPlayer    = Players.LocalPlayer
+local Mouse          = LocalPlayer:GetMouse()
+
+-- ─────────────────────────────────────────────
+--  Theme
+-- ─────────────────────────────────────────────
+local Theme = {
+    Background  = Color3.fromRGB(0,   0,   0),
+    Surface     = Color3.fromRGB(8,   8,   8),
+    Border      = Color3.fromRGB(20,  20,  20),
+    Accent      = Color3.fromRGB(127, 119, 221),
+    AccentDark  = Color3.fromRGB(83,  74,  183),
+    Text        = Color3.fromRGB(200, 196, 248),
+    TextMuted   = Color3.fromRGB(100, 100, 120),
+    Success     = Color3.fromRGB(40,  200, 64),
+    Warning     = Color3.fromRGB(254, 188, 46),
+    Error       = Color3.fromRGB(255, 95,  87),
+    ToggleOff   = Color3.fromRGB(17,  17,  17),
+    White       = Color3.fromRGB(255, 255, 255),
+}
+
+-- ─────────────────────────────────────────────
+--  Utility helpers
+-- ─────────────────────────────────────────────
+local function tween(obj, props, t, style, dir)
+    local info = TweenInfo.new(t or 0.15, style or Enum.EasingStyle.Quad, dir or Enum.EasingDirection.Out)
+    TweenService:Create(obj, info, props):Play()
+end
+
+local function make(class, props, parent)
+    local obj = Instance.new(class)
+    for k, v in pairs(props or {}) do
+        obj[k] = v
+    end
+    if parent then obj.Parent = parent end
+    return obj
+end
+
+local function corner(radius, parent)
+    return make("UICorner", {CornerRadius = UDim.new(0, radius or 8)}, parent)
+end
+
+local function stroke(color, thickness, parent)
+    return make("UIStroke", {Color = color or Theme.Border, Thickness = thickness or 1}, parent)
+end
+
+local function padding(t, b, l, r, parent)
+    return make("UIPadding", {
+        PaddingTop    = UDim.new(0, t or 6),
+        PaddingBottom = UDim.new(0, b or 6),
+        PaddingLeft   = UDim.new(0, l or 8),
+        PaddingRight  = UDim.new(0, r or 8),
+    }, parent)
+end
+
+-- ─────────────────────────────────────────────
+--  Drag helper
+-- ─────────────────────────────────────────────
+local function makeDraggable(frame, handle)
+    handle = handle or frame
+    local dragging, dragInput, dragStart, startPos
+    handle.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 then
+            dragging  = true
+            dragStart = input.Position
+            startPos  = frame.Position
+            input.Changed:Connect(function()
+                if input.UserInputState == Enum.UserInputState.End then dragging = false end
+            end)
+        end
+    end)
+    handle.InputChanged:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseMovement then dragInput = input end
+    end)
+    UserInputService.InputChanged:Connect(function(input)
+        if input == dragInput and dragging then
+            local delta = input.Position - dragStart
+            frame.Position = UDim2.new(
+                startPos.X.Scale, startPos.X.Offset + delta.X,
+                startPos.Y.Scale, startPos.Y.Offset + delta.Y
+            )
+        end
+    end)
+end
+
+-- ─────────────────────────────────────────────
+--  Honor:CreateWindow
+-- ─────────────────────────────────────────────
+function H:CreateWindow(title, options)
+    options = options or {}
+    local accent = options.Accent or Theme.Accent
+
+    -- ── ScreenGui ──
+    local ScreenGui = make("ScreenGui", {
+        Name             = "HonorUI",
+        ResetOnSpawn     = false,
+        ZIndexBehavior   = Enum.ZIndexBehavior.Sibling,
+        DisplayOrder     = 999,
+    }, game:GetService("CoreGui") or LocalPlayer.PlayerGui)
+
+    -- ── Main frame ──
+    local Main = make("Frame", {
+        Name              = "Main",
+        Size              = UDim2.fromOffset(520, 380),
+        Position          = UDim2.new(0.5, -260, 0.5, -190),
+        BackgroundColor3  = Theme.Background,
+        BorderSizePixel   = 0,
+        ClipsDescendants  = true,
+    }, ScreenGui)
+    corner(12, Main)
+    stroke(Theme.Border, 1, Main)
+
+    -- ── Title bar ──
+    local TitleBar = make("Frame", {
+        Name             = "TitleBar",
+        Size             = UDim2.new(1, 0, 0, 44),
+        BackgroundColor3 = Theme.Background,
+        BorderSizePixel  = 0,
+        ZIndex           = 3,
+    }, Main)
+    stroke(Theme.Border, 1, TitleBar)
+    padding(0, 0, 14, 14, TitleBar)
+    makeDraggable(Main, TitleBar)
+
+    -- Logo mark
+    local LogoBg = make("Frame", {
+        Size             = UDim2.fromOffset(26, 26),
+        Position         = UDim2.new(0, 0, 0.5, -13),
+        BackgroundColor3 = accent,
+        BorderSizePixel  = 0,
+    }, TitleBar)
+    corner(7, LogoBg)
+    make("TextLabel", {
+        Size             = UDim2.fromScale(1, 1),
+        BackgroundTransparency = 1,
+        Text             = "H",
+        TextColor3       = Theme.White,
+        Font             = Enum.Font.GothamBold,
+        TextSize         = 13,
+    }, LogoBg)
+
+    make("TextLabel", {
+        Size             = UDim2.new(0, 200, 1, 0),
+        Position         = UDim2.fromOffset(34, 0),
+        BackgroundTransparency = 1,
+        Text             = title or "Honor",
+        TextColor3       = Theme.Text,
+        Font             = Enum.Font.GothamSemibold,
+        TextSize         = 13,
+        TextXAlignment   = Enum.TextXAlignment.Left,
+    }, TitleBar)
+
+    local TagLabel = make("TextLabel", {
+        Size             = UDim2.fromOffset(56, 18),
+        Position         = UDim2.fromOffset(142, 13),
+        BackgroundColor3 = Color3.fromRGB(10, 10, 18),
+        Text             = "v3.0 kd",
+        TextColor3       = accent,
+        Font             = Enum.Font.GothamSemibold,
+        TextSize         = 10,
+        BorderSizePixel  = 0,
+    }, TitleBar)
+    corner(9, TagLabel)
+    stroke(Theme.AccentDark, 1, TagLabel)
+
+    -- Window buttons
+    local BtnContainer = make("Frame", {
+        Size             = UDim2.fromOffset(160, 26),
+        Position         = UDim2.new(1, -160, 0.5, -13),
+        BackgroundTransparency = 1,
+        BorderSizePixel  = 0,
+    }, TitleBar)
+    make("UIListLayout", {
+        FillDirection    = Enum.FillDirection.Horizontal,
+        HorizontalAlignment = Enum.HorizontalAlignment.Right,
+        Padding          = UDim.new(0, 6),
+        SortOrder        = Enum.SortOrder.LayoutOrder,
+    }, BtnContainer)
+
+    local function winBtn(lbl, order)
+        local btn = make("TextButton", {
+            Size             = UDim2.fromOffset(72, 26),
+            BackgroundColor3 = Color3.fromRGB(10, 10, 10),
+            Text             = lbl,
+            TextColor3       = Theme.TextMuted,
+            Font             = Enum.Font.GothamSemibold,
+            TextSize         = 10,
+            BorderSizePixel  = 0,
+            LayoutOrder      = order,
+        }, BtnContainer)
+        corner(6, btn)
+        stroke(Theme.Border, 1, btn)
+        btn.MouseEnter:Connect(function() tween(btn, {TextColor3 = Theme.Text, BackgroundColor3 = Color3.fromRGB(17,17,17)}) end)
+        btn.MouseLeave:Connect(function() tween(btn, {TextColor3 = Theme.TextMuted, BackgroundColor3 = Color3.fromRGB(10,10,10)}) end)
+        return btn
+    end
+
+    local MinBtn   = winBtn("— Minimize", 1)
+    local CloseBtn = winBtn("✕  Close",   2)
+
+    CloseBtn.MouseEnter:Connect(function()
+        tween(CloseBtn, {TextColor3 = Theme.Error, BackgroundColor3 = Color3.fromRGB(26,5,5)})
+    end)
+    CloseBtn.MouseLeave:Connect(function()
+        tween(CloseBtn, {TextColor3 = Theme.TextMuted, BackgroundColor3 = Color3.fromRGB(10,10,10)})
+    end)
+
+    -- ── Tab bar ──
+    local TabBar = make("Frame", {
+        Name             = "TabBar",
+        Size             = UDim2.new(1, 0, 0, 36),
+        Position         = UDim2.fromOffset(0, 44),
+        BackgroundColor3 = Theme.Background,
+        BorderSizePixel  = 0,
+    }, Main)
+    stroke(Theme.Border, 1, TabBar)
+    padding(0, 0, 10, 10, TabBar)
+    make("UIListLayout", {
+        FillDirection    = Enum.FillDirection.Horizontal,
+        VerticalAlignment = Enum.VerticalAlignment.Center,
+        Padding          = UDim.new(0, 2),
+        SortOrder        = Enum.SortOrder.LayoutOrder,
+    }, TabBar)
+
+    -- ── Sidebar ──
+    local Sidebar = make("Frame", {
+        Name             = "Sidebar",
+        Size             = UDim2.new(0, 140, 1, -80),
+        Position         = UDim2.fromOffset(0, 80),
+        BackgroundColor3 = Theme.Background,
+        BorderSizePixel  = 0,
+    }, Main)
+    stroke(Theme.Border, 1, Sidebar)
+    make("UIListLayout", {
+        SortOrder        = Enum.SortOrder.LayoutOrder,
+        Padding          = UDim.new(0, 2),
+    }, Sidebar)
+    padding(6, 6, 5, 5, Sidebar)
+
+    -- ── Content pane ──
+    local Pane = make("ScrollingFrame", {
+        Name                  = "Pane",
+        Size                  = UDim2.new(1, -140, 1, -80),
+        Position              = UDim2.fromOffset(140, 80),
+        BackgroundColor3      = Color3.fromRGB(4, 4, 4),
+        BorderSizePixel       = 0,
+        ScrollBarThickness    = 3,
+        ScrollBarImageColor3  = Theme.Border,
+        CanvasSize            = UDim2.fromScale(0, 0),
+        AutomaticCanvasSize   = Enum.AutomaticSize.Y,
+    }, Main)
+    make("UIListLayout", {
+        SortOrder = Enum.SortOrder.LayoutOrder,
+        Padding   = UDim.new(0, 8),
+    }, Pane)
+    padding(12, 12, 12, 12, Pane)
+
+    -- ── Status bar ──
+    local StatusBar = make("Frame", {
+        Name             = "StatusBar",
+        Size             = UDim2.new(1, 0, 0, 24),
+        Position         = UDim2.new(0, 0, 1, -24),
+        BackgroundColor3 = Theme.Background,
+        BorderSizePixel  = 0,
+        ZIndex           = 3,
+    }, Main)
+    stroke(Theme.Border, 1, StatusBar)
+    padding(0, 0, 12, 12, StatusBar)
+
+    local StatusDot = make("Frame", {
+        Size             = UDim2.fromOffset(6, 6),
+        Position         = UDim2.new(0, 0, 0.5, -3),
+        BackgroundColor3 = Theme.Success,
+        BorderSizePixel  = 0,
+    }, StatusBar)
+    corner(99, StatusDot)
+
+    make("TextLabel", {
+        Size             = UDim2.new(1, -14, 1, 0),
+        Position         = UDim2.fromOffset(12, 0),
+        BackgroundTransparency = 1,
+        Text             = "Honor v3.0 kd  •  Active  •  Protected",
+        TextColor3       = Color3.fromRGB(50, 50, 60),
+        Font             = Enum.Font.Gotham,
+        TextSize         = 10,
+        TextXAlignment   = Enum.TextXAlignment.Left,
+    }, StatusBar)
+
+    -- ─────────────────────────────────────────
+    --  Window object
+    -- ─────────────────────────────────────────
+    local Win = {}
+    local pages    = {}
+    local navItems = {}
+    local tabBtns  = {}
+    local minimized = false
+
+    -- Minimize
+    MinBtn.MouseButton1Click:Connect(function()
+        minimized = not minimized
+        if minimized then
+            tween(Main, {Size = UDim2.fromOffset(520, 44)}, 0.2)
+            MinBtn.Text = "⬆  Restore"
+        else
+            tween(Main, {Size = UDim2.fromOffset(520, 380)}, 0.2)
+            MinBtn.Text = "—  Minimize"
+        end
+    end)
+
+    -- Close
+    CloseBtn.MouseButton1Click:Connect(function()
+        tween(Main, {BackgroundTransparency = 1, Size = UDim2.fromOffset(500, 360)}, 0.18)
+        task.delay(0.2, function() ScreenGui:Destroy() end)
+    end)
+
+    -- ── Add tab ──
+    function Win:AddTab(name)
+        local tabBtn = make("TextButton", {
+            Size             = UDim2.fromOffset(70, 28),
+            BackgroundTransparency = 1,
+            Text             = name:upper(),
+            TextColor3       = Theme.TextMuted,
+            Font             = Enum.Font.GothamSemibold,
+            TextSize         = 10,
+            BorderSizePixel  = 0,
+        }, TabBar)
+
+        local underline = make("Frame", {
+            Size             = UDim2.new(1, 0, 0, 2),
+            Position         = UDim2.new(0, 0, 1, -2),
+            BackgroundColor3 = accent,
+            BorderSizePixel  = 0,
+            Visible          = false,
+        }, tabBtn)
+        corner(1, underline)
+
+        local page = make("Frame", {
+            Size             = UDim2.fromScale(1, 1),
+            BackgroundTransparency = 1,
+            Visible          = false,
+            BorderSizePixel  = 0,
+        }, Pane)
+        make("UIListLayout", {
+            SortOrder = Enum.SortOrder.LayoutOrder,
+            Padding   = UDim.new(0, 8),
+        }, page)
+
+        table.insert(tabBtns, {btn = tabBtn, line = underline, page = page})
+
+        local function activate()
+            for _, t in ipairs(tabBtns) do
+                t.page.Visible = false
+                t.line.Visible = false
+                tween(t.btn, {TextColor3 = Theme.TextMuted})
+            end
+            page.Visible   = true
+            underline.Visible = true
+            tween(tabBtn, {TextColor3 = Theme.Text})
+        end
+
+        tabBtn.MouseButton1Click:Connect(activate)
+        if #tabBtns == 1 then activate() end
+
+        -- ── Add section (sidebar nav) ──
+        local Tab = {}
+
+        function Tab:AddSection(sectionName)
+            local label = make("TextLabel", {
+                Size             = UDim2.new(1, 0, 0, 20),
+                BackgroundTransparency = 1,
+                Text             = sectionName:upper(),
+                TextColor3       = Color3.fromRGB(40, 40, 50),
+                Font             = Enum.Font.GothamSemibold,
+                TextSize         = 9,
+                TextXAlignment   = Enum.TextXAlignment.Left,
+                BorderSizePixel  = 0,
+            }, Sidebar)
+            padding(4, 0, 10, 0, label)
+
+            local Section = {}
+
+            -- ── Add toggle ──
+            function Section:AddToggle(lbl, default, callback)
+                local state = default or false
+                local row = make("Frame", {
+                    Size             = UDim2.new(1, 0, 0, 38),
+                    BackgroundColor3 = Color3.fromRGB(8, 8, 8),
+                    BorderSizePixel  = 0,
+                }, page)
+                corner(8, row)
+                stroke(Color3.fromRGB(18, 18, 18), 1, row)
+                padding(0, 0, 12, 12, row)
+
+                make("TextLabel", {
+                    Size             = UDim2.new(1, -54, 1, 0),
+                    BackgroundTransparency = 1,
+                    Text             = lbl,
+                    TextColor3       = Theme.TextMuted,
+                    Font             = Enum.Font.GothamSemibold,
+                    TextSize         = 12,
+                    TextXAlignment   = Enum.TextXAlignment.Left,
+                }, row)
+
+                local tglBg = make("Frame", {
+                    Size             = UDim2.fromOffset(38, 20),
+                    Position         = UDim2.new(1, -38, 0.5, -10),
+                    BackgroundColor3 = state and Theme.AccentDark or Theme.ToggleOff,
+                    BorderSizePixel  = 0,
+                }, row)
+                corner(10, tglBg)
+                stroke(state and accent or Color3.fromRGB(30,30,30), 1, tglBg)
+
+                local knob = make("Frame", {
+                    Size             = UDim2.fromOffset(14, 14),
+                    Position         = state and UDim2.fromOffset(21, 3) or UDim2.fromOffset(3, 3),
+                    BackgroundColor3 = Theme.White,
+                    BorderSizePixel  = 0,
+                }, tglBg)
+                corner(99, knob)
+
+                local btn = make("TextButton", {
+                    Size             = UDim2.fromScale(1, 1),
+                    BackgroundTransparency = 1,
+                    Text             = "",
+                    BorderSizePixel  = 0,
+                }, row)
+
+                btn.MouseButton1Click:Connect(function()
+                    state = not state
+                    tween(tglBg, {BackgroundColor3 = state and Theme.AccentDark or Theme.ToggleOff})
+                    tween(knob,  {Position = state and UDim2.fromOffset(21, 3) or UDim2.fromOffset(3, 3)})
+                    if callback then callback(state) end
+                end)
+
+                return {
+                    Set = function(_, val)
+                        state = val
+                        tween(tglBg, {BackgroundColor3 = state and Theme.AccentDark or Theme.ToggleOff})
+                        tween(knob,  {Position = state and UDim2.fromOffset(21, 3) or UDim2.fromOffset(3, 3)})
+                        if callback then callback(state) end
+                    end
+                }
+            end
+
+            -- ── Add slider ──
+            function Section:AddSlider(lbl, min, max, default, callback)
+                min     = min     or 0
+                max     = max     or 100
+                default = default or min
+
+                local row = make("Frame", {
+                    Size             = UDim2.new(1, 0, 0, 52),
+                    BackgroundColor3 = Color3.fromRGB(8, 8, 8),
+                    BorderSizePixel  = 0,
+                }, page)
+                corner(8, row)
+                stroke(Color3.fromRGB(18, 18, 18), 1, row)
+                padding(8, 8, 12, 12, row)
+
+                make("TextLabel", {
+                    Size             = UDim2.new(1, -50, 0, 16),
+                    BackgroundTransparency = 1,
+                    Text             = lbl,
+                    TextColor3       = Theme.TextMuted,
+                    Font             = Enum.Font.GothamSemibold,
+                    TextSize         = 12,
+                    TextXAlignment   = Enum.TextXAlignment.Left,
+                }, row)
+
+                local valLabel = make("TextLabel", {
+                    Size             = UDim2.fromOffset(44, 16),
+                    Position         = UDim2.new(1, -44, 0, 0),
+                    BackgroundColor3 = Color3.fromRGB(13, 11, 30),
+                    Text             = tostring(default),
+                    TextColor3       = accent,
+                    Font             = Enum.Font.GothamSemibold,
+                    TextSize         = 10,
+                    BorderSizePixel  = 0,
+                }, row)
+                corner(5, valLabel)
+                stroke(Color3.fromRGB(30, 26, 58), 1, valLabel)
+
+                local track = make("Frame", {
+                    Size             = UDim2.new(1, 0, 0, 3),
+                    Position         = UDim2.new(0, 0, 1, -3),
+                    BackgroundColor3 = Color3.fromRGB(20, 20, 20),
+                    BorderSizePixel  = 0,
+                }, row)
+                corner(2, track)
+
+                local fill = make("Frame", {
+                    Size             = UDim2.new((default - min) / (max - min), 0, 1, 0),
+                    BackgroundColor3 = accent,
+                    BorderSizePixel  = 0,
+                }, track)
+                corner(2, fill)
+
+                local draggingSlider = false
+                track.InputBegan:Connect(function(input)
+                    if input.UserInputType == Enum.UserInputType.MouseButton1 then draggingSlider = true end
+                end)
+                UserInputService.InputEnded:Connect(function(input)
+                    if input.UserInputType == Enum.UserInputType.MouseButton1 then draggingSlider = false end
+                end)
+                UserInputService.InputChanged:Connect(function(input)
+                    if draggingSlider and input.UserInputType == Enum.UserInputType.MouseMovement then
+                        local rel = math.clamp((input.Position.X - track.AbsolutePosition.X) / track.AbsoluteSize.X, 0, 1)
+                        local val = math.floor(min + rel * (max - min))
+                        fill.Size    = UDim2.new(rel, 0, 1, 0)
+                        valLabel.Text = tostring(val)
+                        if callback then callback(val) end
+                    end
+                end)
+            end
+
+            -- ── Add button ──
+            function Section:AddButton(lbl, callback)
+                local btn = make("TextButton", {
+                    Size             = UDim2.new(1, 0, 0, 34),
+                    BackgroundColor3 = Color3.fromRGB(8, 8, 8),
+                    Text             = lbl,
+                    TextColor3       = Theme.TextMuted,
+                    Font             = Enum.Font.GothamSemibold,
+                    TextSize         = 12,
+                    BorderSizePixel  = 0,
+                }, page)
+                corner(8, btn)
+                stroke(Color3.fromRGB(18, 18, 18), 1, btn)
+
+                btn.MouseEnter:Connect(function()
+                    tween(btn, {BackgroundColor3 = Color3.fromRGB(13, 11, 30), TextColor3 = Theme.Text})
+                end)
+                btn.MouseLeave:Connect(function()
+                    tween(btn, {BackgroundColor3 = Color3.fromRGB(8, 8, 8), TextColor3 = Theme.TextMuted})
+                end)
+                btn.MouseButton1Click:Connect(function()
+                    if callback then callback() end
+                end)
+            end
+
+            -- ── Add label ──
+            function Section:AddLabel(text)
+                make("TextLabel", {
+                    Size             = UDim2.new(1, 0, 0, 28),
+                    BackgroundTransparency = 1,
+                    Text             = text,
+                    TextColor3       = Color3.fromRGB(60, 60, 70),
+                    Font             = Enum.Font.Gotham,
+                    TextSize         = 11,
+                    TextXAlignment   = Enum.TextXAlignment.Left,
+                    BorderSizePixel  = 0,
+                }, page)
+            end
+
+            -- ── Add keybind ──
+            function Section:AddKeybind(lbl, default, callback)
+                local current = default or Enum.KeyCode.Unknown
+                local listening = false
+
+                local row = make("Frame", {
+                    Size             = UDim2.new(1, 0, 0, 38),
+                    BackgroundColor3 = Color3.fromRGB(8, 8, 8),
+                    BorderSizePixel  = 0,
+                }, page)
+                corner(8, row)
+                stroke(Color3.fromRGB(18, 18, 18), 1, row)
+                padding(0, 0, 12, 12, row)
+
+                make("TextLabel", {
+                    Size             = UDim2.new(0.6, 0, 1, 0),
+                    BackgroundTransparency = 1,
+                    Text             = lbl,
+                    TextColor3       = Theme.TextMuted,
+                    Font             = Enum.Font.GothamSemibold,
+                    TextSize         = 12,
+                    TextXAlignment   = Enum.TextXAlignment.Left,
+                }, row)
+
+                local keyBtn = make("TextButton", {
+                    Size             = UDim2.fromOffset(80, 22),
+                    Position         = UDim2.new(1, -80, 0.5, -11),
+                    BackgroundColor3 = Color3.fromRGB(8, 8, 8),
+                    Text             = tostring(current.Name or "None"),
+                    TextColor3       = Color3.fromRGB(80, 80, 100),
+                    Font             = Enum.Font.Code,
+                    TextSize         = 11,
+                    BorderSizePixel  = 0,
+                }, row)
+                corner(6, keyBtn)
+                stroke(Color3.fromRGB(25, 25, 35), 1, keyBtn)
+
+                keyBtn.MouseButton1Click:Connect(function()
+                    listening = true
+                    keyBtn.Text      = "..."
+                    keyBtn.TextColor3 = Theme.Warning
+                end)
+
+                UserInputService.InputBegan:Connect(function(input, gpe)
+                    if listening and input.UserInputType == Enum.UserInputType.Keyboard then
+                        listening = false
+                        current   = input.KeyCode
+                        keyBtn.Text       = current.Name
+                        keyBtn.TextColor3 = Color3.fromRGB(80, 80, 100)
+                        if callback then callback(current) end
+                    end
+                end)
+            end
+
+            return Section
+        end
+
+        return Tab
+    end
+
+    -- ── Notify ──
+    function Win:Notify(title, body, ntype, duration)
+        duration = duration or 4
+        ntype    = ntype or "info"
+
+        local colors = {
+            info    = Theme.Accent,
+            success = Theme.Success,
+            warning = Theme.Warning,
+            error   = Theme.Error,
+        }
+        local borderColor = colors[ntype] or Theme.Accent
+
+        local notifGui = make("ScreenGui", {
+            Name          = "HonorNotif",
+            ResetOnSpawn  = false,
+            DisplayOrder  = 1000,
+        }, game:GetService("CoreGui") or LocalPlayer.PlayerGui)
+
+        local box = make("Frame", {
+            Size             = UDim2.fromOffset(280, 64),
+            Position         = UDim2.new(1, -296, 1, -80),
+            BackgroundColor3 = Color3.fromRGB(8, 8, 8),
+            BorderSizePixel  = 0,
+            BackgroundTransparency = 1,
+        }, notifGui)
+        corner(10, box)
+        stroke(borderColor, 1, box)
+        padding(10, 10, 14, 14, box)
+
+        local accent_line = make("Frame", {
+            Size             = UDim2.new(0, 3, 1, -16),
+            Position         = UDim2.fromOffset(0, 8),
+            BackgroundColor3 = borderColor,
+            BorderSizePixel  = 0,
+        }, box)
+        corner(2, accent_line)
+
+        make("TextLabel", {
+            Size             = UDim2.new(1, -14, 0, 16),
+            Position         = UDim2.fromOffset(14, 0),
+            BackgroundTransparency = 1,
+            Text             = title or "Notification",
+            TextColor3       = Theme.Text,
+            Font             = Enum.Font.GothamSemibold,
+            TextSize         = 12,
+            TextXAlignment   = Enum.TextXAlignment.Left,
+        }, box)
+
+        make("TextLabel", {
+            Size             = UDim2.new(1, -14, 0, 14),
+            Position         = UDim2.fromOffset(14, 20),
+            BackgroundTransparency = 1,
+            Text             = body or "",
+            TextColor3       = Theme.TextMuted,
+            Font             = Enum.Font.Gotham,
+            TextSize         = 10,
+            TextXAlignment   = Enum.TextXAlignment.Left,
+        }, box)
+
+        tween(box, {BackgroundTransparency = 0, Position = UDim2.new(1, -296, 1, -90)}, 0.3, Enum.EasingStyle.Back)
+        task.delay(duration, function()
+            tween(box, {BackgroundTransparency = 1, Position = UDim2.new(1, -280, 1, -90)}, 0.25)
+            task.delay(0.3, function() notifGui:Destroy() end)
+        end)
+    end
+
+    return Win
+end
+
+-- ─────────────────────────────────────────────
+--  Return library
+-- ─────────────────────────────────────────────
+return H
+
+--[[
+══════════════════════════════════════════════════
+  USAGE EXAMPLE
+══════════════════════════════════════════════════
+
+local H = loadstring(game:HttpGet("YOUR_RAW_URL"))()
+
+local Win = H:CreateWindow("My Hub")
+
+local CombatTab = Win:AddTab("Combat")
+
+local MainSection = CombatTab:AddSection("Main")
+
+MainSection:AddToggle("Silent Aim", false, function(val)
+    print("Silent Aim:", val)
+end)
+
+MainSection:AddToggle("ESP", true, function(val)
+    -- enable / disable ESP
+end)
+
+MainSection:AddSlider("FOV", 10, 360, 120, function(val)
+    print("FOV:", val)
+end)
+
+MainSection:AddButton("Teleport to Spawn", function()
+    local char = game.Players.LocalPlayer.Character
+    if char then
+        char:MoveTo(game.Workspace:FindFirstChild("SpawnLocation").Position)
+    end
+end)
+
+MainSection:AddKeybind("Toggle UI", Enum.KeyCode.RightShift, function(key)
+    print("New keybind:", key)
+end)
+
+Win:Notify("Honor loaded", "v3.0 kd is active.", "success", 5)
+
+══════════════════════════════════════════════════
+--]]
